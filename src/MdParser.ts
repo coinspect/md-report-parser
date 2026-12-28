@@ -78,6 +78,35 @@ const cssCb = (tokens: Token[]) => {
   return []
 }
 
+function unwrapTocParagraph(md: MarkdownIt) {
+  md.core.ruler.after('inline', 'unwrap_toc_paragraph', (state) => {
+    const tokens = state.tokens
+    for (let i = 1; i < tokens.length - 1; i++) {
+      if (
+        tokens[i - 1].type === 'paragraph_open' &&
+        tokens[i].type === 'inline' &&
+        tokens[i + 1].type === 'paragraph_close'
+      ) {
+        const children = tokens[i].children ?? []
+        const isStandaloneToc =
+          children.length > 0 &&
+          children.every(
+            (child) =>
+              child.type === 'toc_open' ||
+              child.type === 'toc_body' ||
+              child.type === 'toc_close' ||
+              (child.type === 'text' && child.content.trim() === '')
+          ) &&
+          children.some((child) => child.type === 'toc_open')
+        if (isStandaloneToc) {
+          tokens[i - 1].hidden = true
+          tokens[i + 1].hidden = true
+        }
+      }
+    }
+  })
+}
+
 export function setupMarkdownIt(md: MarkdownIt, options: MdParserOptions = {}) {
   return md
     .use(data_blocks, getDataBlocksPluginOptions(options))
@@ -91,6 +120,7 @@ export function setupMarkdownIt(md: MarkdownIt, options: MdParserOptions = {}) {
     })
     .use(markdown_it_anchor)
     .use(markdown_it_table_of_contents, { includeLevel: TOC_INCLUDED_LEVELS })
+    .use(unwrapTocParagraph)
     .use(markdown_it_wrap_document, { cssCb })
     .use(markdown_it_replace_link, options)
     .use(markdown_it_replace_content, { ...options, skipKeys: ['toc'] })
